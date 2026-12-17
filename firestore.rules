@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /stats/{day} {
+      // القراءة لصاحب المطعم بس: حط الـ UID بتاعك مكان PUT-YOUR-UID
+      allow read: if request.auth != null && request.auth.uid == "PUT-YOUR-UID";
+
+      // الزبون يقدر يزود العداد واحد بس، ومايقدرش يقرا ولا يمسح
+      allow create: if request.resource.data.keys().hasOnly(['visitors', 'orders'])
+        && request.resource.data.get('visitors', 0) in [0, 1]
+        && request.resource.data.get('orders', 0) in [0, 1];
+      allow update: if request.resource.data.keys().hasOnly(['visitors', 'orders'])
+        && request.resource.data.get('visitors', 0) - resource.data.get('visitors', 0) in [0, 1]
+        && request.resource.data.get('orders', 0) - resource.data.get('orders', 0) in [0, 1];
+    }
+  }
+}

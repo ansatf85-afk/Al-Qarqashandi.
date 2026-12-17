@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>القرقشندي | لوحة صاحب المطعم</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+  body { padding: 0 0 2rem }
+  .wrap { max-width: 56rem; margin: 0 auto; padding: 1rem }
+  h1 { font-size: 1.3rem; color: var(--primary) }
+  h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem }
+  .box { border: 1px solid var(--border); background: var(--card); border-radius: .75rem; padding: 1rem }
+  .login { max-width: 22rem; margin: 3rem auto; display: grid; gap: .75rem }
+  .btn { padding: .6rem 1rem; border-radius: .6rem; background: var(--primary); color: var(--primary-foreground); font-weight: 800 }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem }
+  .cards p { display: flex; justify-content: space-between; margin: .35rem 0 }
+  .cards b { font-size: 1.25rem; color: var(--primary) }
+  .scroll { overflow-x: auto; padding: 0 }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem }
+  th, td { padding: .5rem .7rem; border-bottom: 1px solid var(--border); text-align: right; vertical-align: top }
+  #msg { color: #c62828; text-align: center; min-height: 1.5em; margin: 0 }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <form class="box login" id="login">
+    <h1>لوحة صاحب المطعم</h1>
+    <input class="field" id="email" type="email" placeholder="الإيميل" autocomplete="username" required dir="ltr">
+    <input class="field" id="pass" type="password" placeholder="كلمة السر" autocomplete="current-password" required>
+    <button class="btn">دخول</button>
+    <p id="msg" role="alert"></p>
+  </form>
+  <main id="dash" hidden>
+    <h1>إحصائيات المنيو</h1>
+    <button class="btn" id="logout" type="button">خروج</button>
+    <div class="cards" id="cards" style="margin-top:1rem"></div>
+    <h2>يوم بيوم</h2>
+    <div class="box scroll"><table id="days"></table></div>
+  </main>
+</div>
+<script src="config.js"></script>
+<script src="track.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let stop = null;
+
+function el(tag, text) { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; }
+
+function draw(days) {
+  const today = dayKey(new Date()), week = dayKey(new Date(Date.now() - 6 * 864e5));
+  $("cards").innerHTML = "";
+  [["النهارده", today], ["آخر ٧ أيام", week], ["من الأول", ""]].forEach(([title, from]) => {
+    const list = days.filter((d) => d.day >= from);
+    const box = el("div"); box.className = "box"; box.appendChild(el("h2", title)).style.margin = "0";
+    [["عدد الزوار", "visitors"], ["عدد الطلبات", "orders"]].forEach(([label, key]) => {
+      const p = el("p"); p.append(el("span", label), el("b", list.reduce((s, d) => s + (d[key] || 0), 0))); box.appendChild(p);
+    });
+    $("cards").appendChild(box);
+  });
+  const t = $("days"); t.innerHTML = "";
+  [["اليوم", "الزوار", "الطلبات"], ...days.slice(0, 30).map((d) => [d.day, d.visitors || 0, d.orders || 0])].forEach((r, i) => {
+    const tr = el("tr"); r.forEach((c) => tr.appendChild(el(i ? "td" : "th", c))); t.appendChild(tr);
+  });
+}
+
+function show(inside) { $("login").hidden = inside; $("dash").hidden = !inside; }
+
+if (!FIREBASE_CONFIG.apiKey) {
+  $("msg").textContent = "لسه محطتش بيانات Firebase في config.js";
+} else {
+  loadFirebase(true).then((fb) => {
+    fb.auth().onAuthStateChanged((user) => {
+      if (stop) { stop(); stop = null; }
+      if (!user) return show(false);
+      // الأرقام بتتحدث لوحدها أول ما حد يدخل أو يطلب
+      stop = fb.firestore().collection("stats").onSnapshot(
+        (snap) => {
+          draw(snap.docs.map((d) => ({ day: d.id, ...d.data() })).sort((a, b) => b.day.localeCompare(a.day)));
+          $("msg").textContent = ""; show(true);
+        },
+        () => { $("msg").textContent = "الحساب ده مش مسموح له، راجع الـ UID في firestore.rules"; fb.auth().signOut(); }
+      );
+    });
+    $("login").addEventListener("submit", (e) => {
+      e.preventDefault(); $("msg").textContent = "بيدخل...";
+      fb.auth().signInWithEmailAndPassword($("email").value.trim(), $("pass").value)
+        .catch(() => { $("msg").textContent = "الإيميل أو كلمة السر غلط"; });
+    });
+    $("logout").addEventListener("click", () => fb.auth().signOut());
+  }).catch(() => { $("msg").textContent = "مش قادر أوصل لـ Firebase، اتأكد من النت"; });
+}
+$("login").addEventListener("submit", (e) => e.preventDefault());
+</script>
+</body>
+</html>
